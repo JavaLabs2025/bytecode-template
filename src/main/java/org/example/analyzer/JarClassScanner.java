@@ -1,0 +1,59 @@
+package org.example.analyzer;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Objects;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+
+public final class JarClassScanner {
+
+    public List<ClassInfo> scan(Path jarPath) throws IOException {
+        Objects.requireNonNull(jarPath, "jarPath");
+        List<ClassInfo> classes = new ArrayList<>();
+
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            Enumeration<JarEntry> entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                if (entry.isDirectory() || !isClassEntry(entry.getName())) {
+                    continue;
+                }
+
+                try (InputStream input = jar.getInputStream(entry)) {
+                    ClassNode node = new ClassNode();
+                    new ClassReader(input).accept(node,
+                            ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                    List<MethodInfo> methods = new ArrayList<>();
+                    for (MethodNode method : node.methods) {
+                        methods.add(new MethodInfo(method.name, method.desc, method.access));
+                    }
+                    classes.add(new ClassInfo(node.name, node.superName, node.interfaces,
+                            node.access, node.fields.size(), methods));
+                } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+                    throw new IOException("Invalid class file in JAR: " + entry.getName(), e);
+                }
+            }
+        }
+
+        classes.sort(Comparator.comparing(ClassInfo::name));
+        return List.copyOf(classes);
+    }
+
+    private boolean isClassEntry(String entryName) {
+        if (!entryName.endsWith(".class")) {
+            return false;
+        }
+        String fileName = entryName.substring(entryName.lastIndexOf('/') + 1);
+        return !fileName.equals("module-info.class") && !fileName.equals("package-info.class");
+    }
+}
