@@ -19,7 +19,12 @@ class JarAnalyzerCliTest {
                 new PrintStream(output), new PrintStream(errors));
 
         assertEquals(0, status);
-        assertTrue(output.toString(StandardCharsets.UTF_8).contains("P3 extends X"));
+        String printed = output.toString(StandardCharsets.UTF_8);
+        assertTrue(printed.lines().anyMatch(line -> line.startsWith("class X extends ")
+                && line.endsWith("depth=0")));
+        assertTrue(printed.lines().anyMatch(line -> line.startsWith("class P3 extends X")
+                && line.endsWith("depth=1")));
+        assertTrue(printed.lines().anyMatch(line -> line.equals("interface Y")));
         assertEquals("", errors.toString(StandardCharsets.UTF_8));
     }
 
