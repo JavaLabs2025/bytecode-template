@@ -1,6 +1,8 @@
 package org.example.analyzer;
 
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -31,14 +33,13 @@ public final class JarClassScanner {
 
                 try (InputStream input = jar.getInputStream(entry)) {
                     ClassNode node = new ClassNode();
-                    new ClassReader(input).accept(node,
-                            ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                    new ClassReader(input).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
                     List<MethodInfo> methods = new ArrayList<>();
                     for (MethodNode method : node.methods) {
                         methods.add(new MethodInfo(method.name, method.desc, method.access));
                     }
                     classes.add(new ClassInfo(node.name, node.superName, node.interfaces,
-                            node.access, node.fields.size(), methods));
+                            node.access, node.fields.size(), methods, calculateAbc(node)));
                 } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
                     throw new IOException("Invalid class file in JAR: " + entry.getName(), e);
                 }
@@ -55,5 +56,27 @@ public final class JarClassScanner {
         }
         String fileName = entryName.substring(entryName.lastIndexOf('/') + 1);
         return !fileName.equals("module-info.class") && !fileName.equals("package-info.class");
+    }
+
+    private AbcMetrics calculateAbc(ClassNode node) {
+        long assignments = 0;
+        long branches = 0;
+        long conditions = 0;
+
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode instruction : method.instructions) {
+                int opcode = instruction.getOpcode();
+                if (opcode >= Opcodes.ISTORE && opcode <= Opcodes.ASTORE) {
+                    assignments++;
+                } else if (opcode >= Opcodes.INVOKEVIRTUAL && opcode <= Opcodes.INVOKEDYNAMIC) {
+                    branches++;
+                } else if ((opcode >= Opcodes.IFEQ && opcode <= Opcodes.IF_ACMPNE)
+                        || opcode == Opcodes.IFNULL || opcode == Opcodes.IFNONNULL
+                        || opcode == Opcodes.TABLESWITCH || opcode == Opcodes.LOOKUPSWITCH) {
+                    conditions++;
+                }
+            }
+        }
+        return new AbcMetrics(assignments, branches, conditions);
     }
 }
