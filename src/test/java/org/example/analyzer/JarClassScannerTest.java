@@ -25,7 +25,7 @@ class JarClassScannerTest {
     void readsMetadataWithoutLoadingClassesAndSkipsMetadataEntries() throws IOException {
         Path jar = tempDir.resolve("example.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
-            addEntry(output, "demo/Leaf.class", leafClass());
+            addEntry(output, "demo/Leaf.class", leafClass(Opcodes.V1_8));
             addEntry(output, "module-info.class", new byte[]{1, 2, 3});
             addEntry(output, "demo/package-info.class", new byte[]{1, 2, 3});
             addEntry(output, "notes.txt", new byte[]{1, 2, 3});
@@ -40,6 +40,20 @@ class JarClassScannerTest {
         assertEquals(List.of("missing/Marker"), leaf.interfaces());
         assertEquals(2, leaf.fieldCount());
         assertTrue(leaf.methods().contains(new MethodInfo("compute", "(I)I", Opcodes.ACC_PUBLIC)));
+    }
+
+    @Test
+    void scansJava25ClassFiles() throws IOException {
+        Path jar = tempDir.resolve("java25.jar");
+        int java25ClassVersion = 69;
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            addEntry(output, "demo/Leaf.class", leafClass(java25ClassVersion));
+        }
+
+        List<ClassInfo> classes = new JarClassScanner().scan(jar);
+
+        assertEquals(List.of("demo/Leaf"), classes.stream().map(ClassInfo::name).toList());
+        assertEquals(2, classes.get(0).fieldCount());
     }
 
     @Test
@@ -67,9 +81,9 @@ class JarClassScannerTest {
         output.closeEntry();
     }
 
-    private static byte[] leafClass() {
+    private static byte[] leafClass(int version) {
         ClassWriter writer = new ClassWriter(0);
-        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "demo/Leaf", null,
+        writer.visit(version, Opcodes.ACC_PUBLIC, "demo/Leaf", null,
                 "missing/Base", new String[]{"missing/Marker"});
         writer.visitField(Opcodes.ACC_PRIVATE, "value", "I", null, null).visitEnd();
         writer.visitField(Opcodes.ACC_SYNTHETIC, "generated", "I", null, null).visitEnd();
