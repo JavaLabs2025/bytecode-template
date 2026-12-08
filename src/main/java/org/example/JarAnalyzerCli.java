@@ -3,6 +3,7 @@ package org.example;
 import org.example.analyzer.ClassInfo;
 import org.example.analyzer.DepthCalculator;
 import org.example.analyzer.JarClassScanner;
+import org.example.analyzer.OverriddenMethodsCalculator;
 import org.objectweb.asm.Opcodes;
 
 import java.io.IOException;
@@ -37,8 +38,9 @@ public class JarAnalyzerCli {
         try {
             List<ClassInfo> classes = new JarClassScanner().scan(jarPath);
             Map<String, Integer> depths = new DepthCalculator().calculate(classes);
+            Map<String, Integer> overrides = new OverriddenMethodsCalculator().calculate(classes);
             for (ClassInfo info : classes) {
-                printClass(info, depths.get(info.name()), out);
+                printClass(info, depths.get(info.name()), overrides.get(info.name()), out);
             }
             return 0;
         } catch (IOException e) {
@@ -47,7 +49,7 @@ public class JarAnalyzerCli {
         }
     }
 
-    private static void printClass(ClassInfo info, Integer depth, PrintStream out) {
+    private static void printClass(ClassInfo info, Integer depth, Integer overrides, PrintStream out) {
         boolean isInterface = (info.access() & Opcodes.ACC_INTERFACE) != 0;
         out.print(isInterface ? "interface " : "class ");
         out.print(toDisplayName(info.name()));
@@ -61,6 +63,9 @@ public class JarAnalyzerCli {
         }
         if (depth != null) {
             out.print(" | depth=" + depth);
+        }
+        if (overrides != null) {
+            out.print(" | overrides=" + overrides);
         }
         out.println();
     }

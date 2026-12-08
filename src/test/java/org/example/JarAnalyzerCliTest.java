@@ -21,9 +21,9 @@ class JarAnalyzerCliTest {
         assertEquals(0, status);
         String printed = output.toString(StandardCharsets.UTF_8);
         assertTrue(printed.lines().anyMatch(line -> line.startsWith("class X extends ")
-                && line.endsWith("depth=0")));
+                && line.contains("depth=0") && line.endsWith("overrides=0")));
         assertTrue(printed.lines().anyMatch(line -> line.startsWith("class P3 extends X")
-                && line.endsWith("depth=1")));
+                && line.contains("depth=1") && line.endsWith("overrides=1")));
         assertTrue(printed.lines().anyMatch(line -> line.equals("interface Y")));
         assertEquals("", errors.toString(StandardCharsets.UTF_8));
     }
