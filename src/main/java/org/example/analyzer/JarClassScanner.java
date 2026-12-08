@@ -4,6 +4,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import java.io.IOException;
@@ -36,7 +37,8 @@ public final class JarClassScanner {
                     new ClassReader(input).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
                     List<MethodInfo> methods = new ArrayList<>();
                     for (MethodNode method : node.methods) {
-                        methods.add(new MethodInfo(method.name, method.desc, method.access));
+                        methods.add(new MethodInfo(method.name, method.desc, method.access,
+                                bridgeTargetDescriptor(node.name, method)));
                     }
                     classes.add(new ClassInfo(node.name, node.superName, node.interfaces,
                             node.access, node.fields.size(), methods, calculateAbc(node)));
@@ -78,5 +80,21 @@ public final class JarClassScanner {
             }
         }
         return new AbcMetrics(assignments, branches, conditions);
+    }
+
+    private String bridgeTargetDescriptor(String owner, MethodNode method) {
+        if ((method.access & Opcodes.ACC_BRIDGE) == 0) {
+            return null;
+        }
+
+        for (AbstractInsnNode instruction : method.instructions) {
+            if (instruction instanceof MethodInsnNode call
+                    && call.owner.equals(owner)
+                    && call.name.equals(method.name)
+                    && !call.desc.equals(method.desc)) {
+                return call.desc;
+            }
+        }
+        return null;
     }
 }

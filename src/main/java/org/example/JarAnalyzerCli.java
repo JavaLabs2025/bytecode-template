@@ -1,19 +1,21 @@
 package org.example;
 
 import org.example.analyzer.ClassInfo;
-import org.example.analyzer.DepthCalculator;
 import org.example.analyzer.JarClassScanner;
-import org.example.analyzer.OverriddenMethodsCalculator;
-import org.objectweb.asm.Opcodes;
+import org.example.report.ConsoleReportPrinter;
+import org.example.report.JsonReportWriter;
+import org.example.report.ProjectReport;
+import org.example.report.ProjectReportBuilder;
 
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.InvalidPathException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 
 public class JarAnalyzerCli {
+
     public static void main(String[] args) {
         int status = run(args, System.out, System.err);
         if (status != 0) {
@@ -22,55 +24,57 @@ public class JarAnalyzerCli {
     }
 
     static int run(String[] args, PrintStream out, PrintStream err) {
-        if (args.length != 1 || args[0].isBlank()) {
-            err.println("Usage: <jar-file>");
+        if (args.length < 1 || args.length > 2 || args[0].isBlank()
+                || (args.length == 2 && args[1].isBlank())) {
+            err.println("Usage: <jar-file> [report.json]");
             return 2;
         }
 
         Path jarPath;
+        Path reportPath;
         try {
             jarPath = Path.of(args[0]);
+            reportPath = args.length == 2 ? Path.of(args[1]) : defaultReportPath(jarPath);
         } catch (InvalidPathException e) {
-            err.println("Invalid JAR path: " + e.getMessage());
+            err.println("Invalid path: " + e.getMessage());
+            return 2;
+        }
+        if (jarPath.toAbsolutePath().normalize().equals(reportPath.toAbsolutePath().normalize())) {
+            err.println("JSON report path must differ from input JAR path");
             return 2;
         }
 
+        List<ClassInfo> classes;
+        ProjectReport report;
         try {
-            List<ClassInfo> classes = new JarClassScanner().scan(jarPath);
-            Map<String, Integer> depths = new DepthCalculator().calculate(classes);
-            Map<String, Integer> overrides = new OverriddenMethodsCalculator().calculate(classes);
-            for (ClassInfo info : classes) {
-                printClass(info, depths.get(info.name()), overrides.get(info.name()), out);
-            }
-            return 0;
-        } catch (IOException e) {
-            err.println("Cannot read JAR " + jarPath + ": " + e.getMessage());
+            classes = new JarClassScanner().scan(jarPath);
+            report = new ProjectReportBuilder().build(jarPath, classes);
+        } catch (IOException | IllegalArgumentException e) {
+            err.println("Cannot analyze JAR " + jarPath + ": " + e.getMessage());
             return 1;
         }
+
+        try {
+            if (Files.exists(reportPath) && Files.isSameFile(jarPath, reportPath)) {
+                err.println("JSON report path must differ from input JAR path");
+                return 2;
+            }
+            new JsonReportWriter().write(report, reportPath);
+        } catch (IOException e) {
+            err.println("Cannot write JSON report " + reportPath + ": " + e.getMessage());
+            return 1;
+        }
+
+        new ConsoleReportPrinter().print(classes, report, out);
+        out.println("JSON report: " + reportPath);
+        return 0;
     }
 
-    private static void printClass(ClassInfo info, Integer depth, Integer overrides, PrintStream out) {
-        boolean isInterface = (info.access() & Opcodes.ACC_INTERFACE) != 0;
-        out.print(isInterface ? "interface " : "class ");
-        out.print(toDisplayName(info.name()));
-        if (!isInterface && info.superName() != null) {
-            out.print(" extends " + toDisplayName(info.superName()));
-        }
-        List<String> interfaces = info.interfaces();
-        if (!interfaces.isEmpty()) {
-            out.print(isInterface ? " extends " : " implements ");
-            out.print(String.join(", ", interfaces.stream().map(JarAnalyzerCli::toDisplayName).toList()));
-        }
-        if (depth != null) {
-            out.print(" | depth=" + depth);
-        }
-        if (overrides != null) {
-            out.print(" | overrides=" + overrides);
-        }
-        out.println();
-    }
-
-    private static String toDisplayName(String internalName) {
-        return internalName.replace('/', '.');
+    private static Path defaultReportPath(Path jarPath) {
+        Path name = jarPath.getFileName();
+        String fileName = name == null ? "report" : name.toString();
+        String baseName = fileName.endsWith(".jar")
+                ? fileName.substring(0, fileName.length() - 4) : fileName;
+        return Path.of("build", "reports", "bytecode", baseName + ".json");
     }
 }

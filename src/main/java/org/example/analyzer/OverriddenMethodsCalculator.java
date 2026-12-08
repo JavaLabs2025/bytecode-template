@@ -25,9 +25,11 @@ public final class OverriddenMethodsCalculator {
             }
 
             Set<String> inherited = inheritedSignatures(info, byName);
+            Set<String> bridgeTargets = overridingBridgeTargets(info.methods(), inherited);
             int count = 0;
             for (MethodInfo method : info.methods()) {
-                if (isCandidate(method) && inherited.contains(signature(method))) {
+                if (isCandidate(method) && (inherited.contains(signature(method))
+                        || bridgeTargets.contains(method.name() + method.descriptor()))) {
                     count++;
                 }
             }
@@ -98,5 +100,15 @@ public final class OverriddenMethodsCalculator {
     private String signature(MethodInfo method) {
         String descriptor = method.descriptor();
         return method.name() + descriptor.substring(0, descriptor.indexOf(')') + 1);
+    }
+
+    private Set<String> overridingBridgeTargets(List<MethodInfo> methods, Set<String> inherited) {
+        Set<String> targets = new HashSet<>();
+        for (MethodInfo method : methods) {
+            if (method.bridgeTargetDescriptor() != null && inherited.contains(signature(method))) {
+                targets.add(method.name() + method.bridgeTargetDescriptor());
+            }
+        }
+        return targets;
     }
 }
