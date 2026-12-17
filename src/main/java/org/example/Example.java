@@ -1,11 +1,13 @@
 package org.example;
 
+import org.example.metrics.AbcCollector.AbcMetrics;
 import org.example.metrics.MetricsCollector;
 import org.example.visitor.ClassPrinter;
 import org.objectweb.asm.ClassReader;
 
 import java.io.IOException;
 import java.util.Enumeration;
+import java.util.Locale;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -34,5 +36,14 @@ public class Example {
         var inheritance = metricsCollector.calculateInheritanceMetrics();
         System.out.println("Maximum inheritance depth: " + inheritance.maximumDepth());
         System.out.println("Average inheritance depth: " + inheritance.averageDepth());
+
+        var abc = metricsCollector.calculateAbcMetrics();
+        abc.byClass().forEach(Example::printAbc);
+        printAbc("Project", abc.project());
+    }
+
+    private static void printAbc(String name, AbcMetrics abc) {
+        System.out.printf(Locale.ROOT, "%s ABC: A=%d, B=%d, C=%d, value=%.3f%n",
+                name, abc.assignments(), abc.branches(), abc.conditions(), abc.value());
     }
 }
