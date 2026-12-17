@@ -11,6 +11,7 @@ public class JarParser {
         Map<String, ClassData> all = new HashMap<>();
         //JarFile sampleJar = new JarFile(path);
         ClassCollector collectorASM = new ClassCollectorASM();
+        ClassCollector collectorClassFile = new ClassCollectorClassFile();
         try (JarFile sampleJar = new JarFile(path)) {
             Enumeration<JarEntry> enumeration = sampleJar.entries();
 
@@ -32,8 +33,11 @@ public class JarParser {
                         all.put(className, data);
                     }
                 } else {
-                    //todo
-                    throw new UnsupportedOperationException("Class-File API analyzer not implemented yet");
+                    try(InputStream in = sampleJar.getInputStream(jarEntry)){
+                        ClassData data = collectorClassFile.collect(in);
+                        all.put(className, data);
+                    }
+                    //throw new UnsupportedOperationException("Class-File API analyzer not implemented yet");
                 }
             }
         }
