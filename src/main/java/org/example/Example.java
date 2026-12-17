@@ -1,5 +1,6 @@
 package org.example;
 
+import org.example.metrics.MetricsCollector;
 import org.example.visitor.ClassPrinter;
 import org.objectweb.asm.ClassReader;
 
@@ -13,17 +14,25 @@ public class Example {
     public static void main(String[] args) throws IOException {
 //        var printer = new ByteCodePrinter();
 //        printer.printBubbleSortBytecode();
+        var metricsCollector = new MetricsCollector(new ClassPrinter());
         try (JarFile sampleJar = new JarFile("src/main/resources/sample.jar")) {
             Enumeration<JarEntry> enumeration = sampleJar.entries();
 
             while (enumeration.hasMoreElements()) {
                 JarEntry entry = enumeration.nextElement();
-                if (entry.getName().endsWith(".class")) {
-                    ClassPrinter cp = new ClassPrinter();
-                    ClassReader cr = new ClassReader(sampleJar.getInputStream(entry));
-                    cr.accept(cp, 0);
+                String path = entry.getName();
+
+                if (path.endsWith(".class") && !path.startsWith("META-INF/versions/")) {
+                    try (var input = sampleJar.getInputStream(entry)) {
+                        ClassReader cr = new ClassReader(input);
+                        cr.accept(metricsCollector, 0);
+                    }
                 }
             }
         }
+
+        var inheritance = metricsCollector.calculateInheritanceMetrics();
+        System.out.println("Maximum inheritance depth: " + inheritance.maximumDepth());
+        System.out.println("Average inheritance depth: " + inheritance.averageDepth());
     }
 }
