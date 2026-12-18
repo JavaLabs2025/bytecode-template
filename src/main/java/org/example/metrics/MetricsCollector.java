@@ -9,6 +9,7 @@ import org.objectweb.asm.Opcodes;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -35,7 +36,7 @@ public class MetricsCollector extends ClassVisitor {
             return;
         }
 
-        currentClass = new ClassInfo(name, superName, access);
+        currentClass = new ClassInfo(name, superName, access, interfaces);
         abcCollector.beginClass();
     }
 
@@ -46,6 +47,7 @@ public class MetricsCollector extends ClassVisitor {
             return next;
         }
 
+        currentClass.declaredMethods.put(new MethodKey(name, descriptor), access);
         return abcCollector.newMethodVisitor(api, next);
     }
 
@@ -121,17 +123,23 @@ public class MetricsCollector extends ClassVisitor {
         private final String name;
         private final String superName;
         private final int access;
+        private final List<String> interfaces;
+        private final Map<MethodKey, Integer> declaredMethods = new HashMap<>();
         private AbcMetrics abc;
 
-        private ClassInfo(String name, String superName, int access) {
+        private ClassInfo(String name, String superName, int access, String[] interfaces) {
             this.name = name;
             this.superName = superName;
             this.access = access;
+            this.interfaces = interfaces == null ? List.of() : List.of(interfaces);
         }
 
         boolean isInterface() {
             return (access & Opcodes.ACC_INTERFACE) != 0;
         }
+    }
+
+    private record MethodKey(String name, String descriptor) {
     }
 
     public record InheritanceMetrics(int maximumDepth, double averageDepth) {
