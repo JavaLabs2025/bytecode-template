@@ -6,7 +6,9 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -15,6 +17,9 @@ import java.util.Set;
 import java.util.TreeMap;
 
 public class MetricsCollector extends ClassVisitor {
+    private static final int EXCLUDED_METHOD_FLAGS =
+            Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC | Opcodes.ACC_BRIDGE;
+
     private final Map<String, ClassInfo> classes = new HashMap<>();
     private final AbcCollector abcCollector = new AbcCollector();
     private ClassInfo currentClass;
@@ -119,6 +124,72 @@ public class MetricsCollector extends ClassVisitor {
         }
     }
 
+    public OverrideReport calculateOverrideMetrics() {
+        var byClass = new TreeMap<String, Integer>();
+        for (ClassInfo classInfo : classes.values()) {
+            if (!classInfo.isInterface()) {
+                byClass.put(classInfo.name, countOverrides(classInfo));
+            }
+        }
+
+        double average = byClass.values().stream().mapToInt(Integer::intValue).average().orElse(0);
+        return new OverrideReport(Collections.unmodifiableMap(byClass), average);
+    }
+
+    private int countOverrides(ClassInfo classInfo) {
+        Set<MethodKey> ancestorMethods = overridableAncestorMethods(classInfo);
+        return (int) classInfo.declaredMethods.entrySet().stream()
+                .filter(entry -> isCountableMethod(entry.getKey(), entry.getValue()))
+                .map(Map.Entry::getKey)
+                .filter(ancestorMethods::contains)
+                .count();
+    }
+
+    private Set<MethodKey> overridableAncestorMethods(ClassInfo classInfo) {
+        Set<MethodKey> methods = new HashSet<>();
+        Set<String> visited = new HashSet<>();
+        Deque<String> pending = new ArrayDeque<>();
+
+        visited.add(classInfo.name);
+        addParents(classInfo, pending);
+        String childPackage = packageName(classInfo.name);
+
+        while (!pending.isEmpty()) {
+            ClassInfo ancestor = classes.get(pending.removeFirst());
+            if (ancestor == null || !visited.add(ancestor.name)) {
+                continue;
+            }
+
+            boolean samePackage = childPackage.equals(packageName(ancestor.name));
+            ancestor.declaredMethods.entrySet().stream()
+                    .filter(entry -> canBeOverridden(entry.getKey(), entry.getValue(), samePackage))
+                    .map(Map.Entry::getKey)
+                    .forEach(methods::add);
+            addParents(ancestor, pending);
+        }
+        return methods;
+    }
+
+    private static void addParents(ClassInfo classInfo, Deque<String> pending) {
+        if (!classInfo.isInterface() && classInfo.superName != null) {
+            pending.addLast(classInfo.superName);
+        }
+        pending.addAll(classInfo.interfaces);
+    }
+
+    private static String packageName(String className) {
+        return className.substring(0, className.lastIndexOf('/') + 1);
+    }
+
+    private static boolean canBeOverridden(MethodKey method, int access, boolean samePackage) {
+        return isCountableMethod(method, access) && (access & Opcodes.ACC_FINAL) == 0
+                && (samePackage || (access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) != 0);
+    }
+
+    private static boolean isCountableMethod(MethodKey method, int access) {
+        return !method.name().startsWith("<") && (access & EXCLUDED_METHOD_FLAGS) == 0;
+    }
+
     private static final class ClassInfo {
         private final String name;
         private final String superName;
@@ -143,5 +214,8 @@ public class MetricsCollector extends ClassVisitor {
     }
 
     public record InheritanceMetrics(int maximumDepth, double averageDepth) {
+    }
+
+    public record OverrideReport(Map<String, Integer> byClass, double average) {
     }
 }

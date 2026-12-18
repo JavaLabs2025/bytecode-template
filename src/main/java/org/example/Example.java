@@ -16,7 +16,8 @@ public class Example {
     public static void main(String[] args) throws IOException {
 //        var printer = new ByteCodePrinter();
 //        printer.printBubbleSortBytecode();
-        var metricsCollector = new MetricsCollector(new ClassPrinter());
+//        var metricsCollector = new MetricsCollector(new ClassPrinter());
+        var metricsCollector = new MetricsCollector();
         try (JarFile sampleJar = new JarFile("src/main/resources/sample.jar")) {
             Enumeration<JarEntry> enumeration = sampleJar.entries();
 
@@ -36,14 +37,24 @@ public class Example {
         var inheritance = metricsCollector.calculateInheritanceMetrics();
         System.out.println("Maximum inheritance depth: " + inheritance.maximumDepth());
         System.out.println("Average inheritance depth: " + inheritance.averageDepth());
+        System.out.println();
 
         var abc = metricsCollector.calculateAbcMetrics();
         abc.byClass().forEach(Example::printAbc);
         printAbc("Project", abc.project());
+        System.out.println();
+
+        var overrides = metricsCollector.calculateOverrideMetrics();
+        overrides.byClass().forEach(Example::printOverrides);
+        System.out.printf("Average overridden methods: %.3f%n", overrides.average());
     }
 
     private static void printAbc(String name, AbcMetrics abc) {
-        System.out.printf(Locale.ROOT, "%s ABC: A=%d, B=%d, C=%d, value=%.3f%n",
+        System.out.printf("%s ABC: A=%d, B=%d, C=%d, value=%.3f%n",
                 name, abc.assignments(), abc.branches(), abc.conditions(), abc.value());
+    }
+
+    private static void printOverrides(String name, int count) {
+        System.out.printf("%s overridden methods: %d%n", name, count);
     }
 }
