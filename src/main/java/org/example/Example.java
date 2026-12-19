@@ -1,15 +1,13 @@
 package org.example;
 
-import org.example.metrics.AbcCollector.AbcMetrics;
-import org.example.metrics.MetricsCollector;
-import org.example.visitor.ClassPrinter;
-import org.objectweb.asm.ClassReader;
-
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Enumeration;
-import java.util.Locale;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import org.example.metrics.AbcCollector.AbcMetrics;
+import org.example.metrics.MetricsCollector;
+import org.objectweb.asm.ClassReader;
 
 public class Example {
 
@@ -18,7 +16,8 @@ public class Example {
 //        printer.printBubbleSortBytecode();
 //        var metricsCollector = new MetricsCollector(new ClassPrinter());
         var metricsCollector = new MetricsCollector();
-        try (JarFile sampleJar = new JarFile("src/main/resources/sample.jar")) {
+        Path archive = Path.of("src", "main", "resources", "sample.jar");
+        try (JarFile sampleJar = new JarFile(archive.toFile())) {
             Enumeration<JarEntry> enumeration = sampleJar.entries();
 
             while (enumeration.hasMoreElements()) {
@@ -34,9 +33,9 @@ public class Example {
             }
         }
 
-        var inheritance = metricsCollector.calculateInheritanceMetrics();
-        System.out.println("Maximum inheritance depth: " + inheritance.maximumDepth());
-        System.out.println("Average inheritance depth: " + inheritance.averageDepth());
+        var inheritance = metricsCollector.calculateInheritanceReport();
+        System.out.println("Maximum inheritance depth: " + inheritance.project().maximumDepth());
+        System.out.println("Average inheritance depth: " + inheritance.project().averageDepth());
         System.out.println();
 
         var abc = metricsCollector.calculateAbcMetrics();
@@ -52,6 +51,16 @@ public class Example {
         var fields = metricsCollector.calculateFieldMetrics();
         fields.byClass().forEach((name, count) -> System.out.printf("%s declared fields: %d%n", name, count));
         System.out.printf("Average declared fields: %.3f%n", fields.average());
+
+        Path reportPath = Path.of("build", "reports", "metrics.json");
+        try {
+            JsonReportWriter.write(reportPath, archive, inheritance, abc, overrides, fields);
+        } catch (IOException e) {
+            System.err.printf("Could not write JSON report to %s: %s%n", reportPath, e.getMessage());
+            System.exit(1);
+            return;
+        }
+        System.out.println("JSON report written to " + reportPath);
     }
 
     private static void printAbc(String name, AbcMetrics abc) {

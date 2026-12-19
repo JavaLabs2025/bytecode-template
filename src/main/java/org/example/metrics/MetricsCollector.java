@@ -93,10 +93,10 @@ public class MetricsCollector extends ClassVisitor {
         return new AbcReport(Collections.unmodifiableMap(byClass), project);
     }
 
-    public InheritanceMetrics calculateInheritanceMetrics() {
+    public InheritanceReport calculateInheritanceReport() {
+        var byClass = new TreeMap<String, Integer>();
         int maximumDepth = 0;
         long totalDepth = 0;
-        int classCount = 0;
 
         for (ClassInfo classInfo : classes.values()) {
             if (classInfo.isInterface()) {
@@ -104,13 +104,14 @@ public class MetricsCollector extends ClassVisitor {
             }
 
             int depth = inheritanceDepth(classInfo);
+            byClass.put(classInfo.name, depth);
             maximumDepth = Math.max(maximumDepth, depth);
             totalDepth += depth;
-            classCount++;
         }
 
-        double averageDepth = classCount == 0 ? 0 : (double) totalDepth / classCount;
-        return new InheritanceMetrics(maximumDepth, averageDepth);
+        double averageDepth = byClass.isEmpty() ? 0 : (double) totalDepth / byClass.size();
+        var project = new InheritanceMetrics(maximumDepth, averageDepth);
+        return new InheritanceReport(Collections.unmodifiableMap(byClass), project);
     }
 
     private int inheritanceDepth(ClassInfo classInfo) {
@@ -236,6 +237,9 @@ public class MetricsCollector extends ClassVisitor {
     }
 
     public record InheritanceMetrics(int maximumDepth, double averageDepth) {
+    }
+
+    public record InheritanceReport(Map<String, Integer> byClass, InheritanceMetrics project) {
     }
 
     public record OverrideReport(Map<String, Integer> byClass, double average) {
