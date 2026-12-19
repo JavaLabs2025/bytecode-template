@@ -47,6 +47,11 @@ public class Example {
         var overrides = metricsCollector.calculateOverrideMetrics();
         overrides.byClass().forEach(Example::printOverrides);
         System.out.printf("Average overridden methods: %.3f%n", overrides.average());
+        System.out.println();
+
+        var fields = metricsCollector.calculateFieldMetrics();
+        fields.byClass().forEach((name, count) -> System.out.printf("%s declared fields: %d%n", name, count));
+        System.out.printf("Average declared fields: %.3f%n", fields.average());
     }
 
     private static void printAbc(String name, AbcMetrics abc) {

@@ -3,6 +3,7 @@ package org.example.metrics;
 import org.example.metrics.AbcCollector.AbcMetrics;
 import org.example.metrics.AbcCollector.AbcReport;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -43,6 +44,14 @@ public class MetricsCollector extends ClassVisitor {
 
         currentClass = new ClassInfo(name, superName, access, interfaces);
         abcCollector.beginClass();
+    }
+
+    @Override
+    public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
+        if (currentClass != null) {
+            currentClass.fieldCount++;
+        }
+        return super.visitField(access, name, descriptor, signature, value);
     }
 
     @Override
@@ -136,6 +145,18 @@ public class MetricsCollector extends ClassVisitor {
         return new OverrideReport(Collections.unmodifiableMap(byClass), average);
     }
 
+    public FieldReport calculateFieldMetrics() {
+        var byClass = new TreeMap<String, Integer>();
+        for (ClassInfo classInfo : classes.values()) {
+            if (!classInfo.isInterface()) {
+                byClass.put(classInfo.name, classInfo.fieldCount);
+            }
+        }
+
+        double average = byClass.values().stream().mapToInt(Integer::intValue).average().orElse(0);
+        return new FieldReport(Collections.unmodifiableMap(byClass), average);
+    }
+
     private int countOverrides(ClassInfo classInfo) {
         Set<MethodKey> ancestorMethods = overridableAncestorMethods(classInfo);
         return (int) classInfo.declaredMethods.entrySet().stream()
@@ -197,6 +218,7 @@ public class MetricsCollector extends ClassVisitor {
         private final List<String> interfaces;
         private final Map<MethodKey, Integer> declaredMethods = new HashMap<>();
         private AbcMetrics abc;
+        private int fieldCount;
 
         private ClassInfo(String name, String superName, int access, String[] interfaces) {
             this.name = name;
@@ -217,5 +239,8 @@ public class MetricsCollector extends ClassVisitor {
     }
 
     public record OverrideReport(Map<String, Integer> byClass, double average) {
+    }
+
+    public record FieldReport(Map<String, Integer> byClass, double average) {
     }
 }
