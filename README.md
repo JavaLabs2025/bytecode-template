@@ -79,6 +79,15 @@
 3. JSON-отчеты по примерам из директории `src/main/resources`.
 4. Тесты для проверки корректности вычисления метрик.
 
+## Запуск
+
+```bash
+bash gradlew run --args='src/main/resources/sample.jar'
+bash gradlew run --args='src/main/resources/guava.jar build/reports/guava.json'
+```
+
+Первый аргумент задаёт путь к JAR, второй задаёт путь к JSON-отчёту. По умолчанию отчёт сохраняется в `build/reports/metrics.json`.
+
 ## Дополнительные задания (необязательные)
 
 ### 1. Java Agent для сбора покрытия кода
